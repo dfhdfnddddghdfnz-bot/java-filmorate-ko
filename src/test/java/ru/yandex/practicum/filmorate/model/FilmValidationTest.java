@@ -130,7 +130,7 @@ class FilmValidationTest {
 
     @ParameterizedTest
     @ValueSource(ints = {0, -1, -200})
-    void validate_nonPositiveDuration_hasDurationViolation(int duration) {
+    void validate_nonPositiveDuration_hasDurationViolation(Integer duration) {
         Film film = validFilm();
         film.setDuration(duration);
 

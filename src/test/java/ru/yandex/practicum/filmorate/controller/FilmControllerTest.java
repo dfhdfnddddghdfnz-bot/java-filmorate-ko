@@ -2,6 +2,8 @@ package ru.yandex.practicum.filmorate.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.http.MediaType;
@@ -16,6 +18,8 @@ import java.util.List;
 
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -147,6 +151,117 @@ class FilmControllerTest {
                         status().isMethodNotAllowed(),
                         content().contentType(MediaType.APPLICATION_PROBLEM_JSON),
                         jsonPath("$.status").value(405));
+    }
+
+    @Test
+    void create_bodyWithLikes_ignoresLikes() throws Exception {
+        Film film = validFilm();
+        film.getLikes().add(5L);
+        when(filmService.create(any(Film.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        mockMvc.perform(post("/films").contentType(MediaType.APPLICATION_JSON).content(json(film)))
+                .andExpectAll(
+                        status().isCreated(),
+                        jsonPath("$.name").value("Film name"),
+                        jsonPath("$.likes").isEmpty());
+    }
+
+    @Test
+    void getById_existingFilm_returnsFilmWithLikes() throws Exception {
+        Film film = validFilm();
+        film.setId(1L);
+        film.getLikes().add(2L);
+        when(filmService.getById(1L)).thenReturn(film);
+
+        mockMvc.perform(get("/films/1"))
+                .andExpectAll(
+                        status().isOk(),
+                        jsonPath("$.id").value(1),
+                        jsonPath("$.name").value("Film name"),
+                        jsonPath("$.likes[0]").value(2));
+    }
+
+    @Test
+    void getById_unknownFilm_returnsNotFoundProblem() throws Exception {
+        when(filmService.getById(999L)).thenThrow(new NotFoundException("Film with id=999 not found"));
+
+        mockMvc.perform(get("/films/999"))
+                .andExpectAll(
+                        status().isNotFound(),
+                        content().contentType(MediaType.APPLICATION_PROBLEM_JSON),
+                        jsonPath("$.detail").value("Film with id=999 not found"));
+    }
+
+    @Test
+    void addLike_existingFilmAndUser_returnsNoContent() throws Exception {
+        mockMvc.perform(put("/films/1/like/2"))
+                .andExpectAll(
+                        status().isNoContent(),
+                        content().string(""),
+                        result -> verify(filmService).addLike(1L, 2L));
+    }
+
+    @Test
+    void removeLike_existingFilmAndUser_returnsNoContent() throws Exception {
+        mockMvc.perform(delete("/films/1/like/2"))
+                .andExpectAll(
+                        status().isNoContent(),
+                        content().string(""),
+                        result -> verify(filmService).removeLike(1L, 2L));
+    }
+
+    @Test
+    void removeLike_unknownUser_returnsNotFoundProblem() throws Exception {
+        doThrow(new NotFoundException("User with id=999 not found")).when(filmService).removeLike(1L, 999L);
+
+        mockMvc.perform(delete("/films/1/like/999"))
+                .andExpectAll(
+                        status().isNotFound(),
+                        content().contentType(MediaType.APPLICATION_PROBLEM_JSON),
+                        jsonPath("$.detail").value("User with id=999 not found"));
+    }
+
+    @Test
+    void findPopular_withoutCount_requestsTenFilms() throws Exception {
+        Film film = validFilm();
+        film.setId(1L);
+        when(filmService.findPopular(10)).thenReturn(List.of(film));
+
+        mockMvc.perform(get("/films/popular"))
+                .andExpectAll(
+                        status().isOk(),
+                        jsonPath("$.length()").value(1),
+                        jsonPath("$[0].id").value(1));
+    }
+
+    @Test
+    void findPopular_withCount_requestsGivenCount() throws Exception {
+        mockMvc.perform(get("/films/popular").param("count", "3"))
+                .andExpectAll(
+                        status().isOk(),
+                        jsonPath("$.length()").value(0),
+                        result -> verify(filmService).findPopular(3));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1"})
+    void findPopular_nonPositiveCount_returnsCountViolation(String count) throws Exception {
+        mockMvc.perform(get("/films/popular").param("count", count))
+                .andExpectAll(
+                        status().isBadRequest(),
+                        content().contentType(MediaType.APPLICATION_PROBLEM_JSON),
+                        jsonPath("$.errors.length()").value(1),
+                        jsonPath("$.errors[0].field").value("count"),
+                        jsonPath("$.errors[0].message").value("must be positive"));
+    }
+
+    @Test
+    void findPopular_nonNumericCount_returnsBadRequestProblem() throws Exception {
+        mockMvc.perform(get("/films/popular").param("count", "many"))
+                .andExpectAll(
+                        status().isBadRequest(),
+                        content().contentType(MediaType.APPLICATION_PROBLEM_JSON),
+                        jsonPath("$.status").value(400));
     }
 
     private String json(Film film) throws Exception {

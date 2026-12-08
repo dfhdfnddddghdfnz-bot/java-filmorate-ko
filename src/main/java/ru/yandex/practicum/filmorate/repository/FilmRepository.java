@@ -1,31 +1,23 @@
 package ru.yandex.practicum.filmorate.repository;
 
-import org.springframework.stereotype.Repository;
 import ru.yandex.practicum.filmorate.model.Film;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentSkipListMap;
-import java.util.concurrent.atomic.AtomicLong;
 
-@Repository
-public class FilmRepository {
+public interface FilmRepository {
 
-    private final Map<Long, Film> films = new ConcurrentSkipListMap<>();
-    private final AtomicLong idSequence = new AtomicLong();
+    List<Film> findAll();
 
-    public List<Film> findAll() {
-        return List.copyOf(films.values());
-    }
+    Optional<Film> findById(Long id);
 
-    public Film create(Film film) {
-        film.setId(idSequence.incrementAndGet());
-        films.put(film.getId(), film);
-        return film;
-    }
+    List<Film> findPopular(Integer count);
 
-    public Optional<Film> update(Film film) {
-        return Optional.ofNullable(films.computeIfPresent(film.getId(), (id, stored) -> film));
-    }
+    Film create(Film film);
+
+    Optional<Film> update(Film film);
+
+    Boolean addLike(Long filmId, Long userId);
+
+    Boolean removeLike(Long filmId, Long userId);
 }

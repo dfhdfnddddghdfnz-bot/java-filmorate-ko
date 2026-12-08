@@ -1,5 +1,6 @@
 package ru.yandex.practicum.filmorate.model;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -10,6 +11,8 @@ import ru.yandex.practicum.filmorate.validation.NotBeforeDate;
 import ru.yandex.practicum.filmorate.validation.OnUpdate;
 
 import java.time.LocalDate;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Getter
 @Setter
@@ -34,4 +37,7 @@ public class Film {
     @NotNull(message = "must not be null")
     @Positive(message = "must be positive")
     private Integer duration;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private Set<Long> likes = ConcurrentHashMap.newKeySet();
 }

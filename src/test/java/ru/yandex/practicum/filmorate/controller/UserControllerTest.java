@@ -8,6 +8,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import ru.yandex.practicum.filmorate.exception.NotFoundException;
+import ru.yandex.practicum.filmorate.exception.ValidationException;
 import ru.yandex.practicum.filmorate.model.User;
 import ru.yandex.practicum.filmorate.service.UserService;
 
@@ -16,7 +17,10 @@ import java.util.List;
 
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -118,6 +122,121 @@ class UserControllerTest {
                         content().contentType(MediaType.APPLICATION_PROBLEM_JSON),
                         jsonPath("$.status").value(404),
                         jsonPath("$.detail").value("User with id=999 not found"));
+    }
+
+    @Test
+    void create_bodyWithFriends_ignoresFriends() throws Exception {
+        User user = validUser();
+        user.getFriends().add(5L);
+        when(userService.create(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        mockMvc.perform(post("/users").contentType(MediaType.APPLICATION_JSON).content(json(user)))
+                .andExpectAll(
+                        status().isCreated(),
+                        jsonPath("$.login").value("dolore"),
+                        jsonPath("$.friends").isEmpty());
+    }
+
+    @Test
+    void getById_existingUser_returnsUserWithFriends() throws Exception {
+        User user = validUser();
+        user.setId(1L);
+        user.getFriends().add(2L);
+        when(userService.getById(1L)).thenReturn(user);
+
+        mockMvc.perform(get("/users/1"))
+                .andExpectAll(
+                        status().isOk(),
+                        jsonPath("$.id").value(1),
+                        jsonPath("$.login").value("dolore"),
+                        jsonPath("$.friends[0]").value(2));
+    }
+
+    @Test
+    void getById_unknownUser_returnsNotFoundProblem() throws Exception {
+        when(userService.getById(999L)).thenThrow(new NotFoundException("User with id=999 not found"));
+
+        mockMvc.perform(get("/users/999"))
+                .andExpectAll(
+                        status().isNotFound(),
+                        content().contentType(MediaType.APPLICATION_PROBLEM_JSON),
+                        jsonPath("$.detail").value("User with id=999 not found"));
+    }
+
+    @Test
+    void getById_nonNumericId_returnsBadRequestProblem() throws Exception {
+        mockMvc.perform(get("/users/abc"))
+                .andExpectAll(
+                        status().isBadRequest(),
+                        content().contentType(MediaType.APPLICATION_PROBLEM_JSON),
+                        jsonPath("$.status").value(400));
+    }
+
+    @Test
+    void addFriend_existingUsers_returnsNoContent() throws Exception {
+        mockMvc.perform(put("/users/1/friends/2"))
+                .andExpectAll(
+                        status().isNoContent(),
+                        content().string(""),
+                        result -> verify(userService).addFriend(1L, 2L));
+    }
+
+    @Test
+    void addFriend_sameUser_returnsBadRequestProblem() throws Exception {
+        doThrow(new ValidationException("User with id=1 cannot add themselves as a friend"))
+                .when(userService).addFriend(1L, 1L);
+
+        mockMvc.perform(put("/users/1/friends/1"))
+                .andExpectAll(
+                        status().isBadRequest(),
+                        content().contentType(MediaType.APPLICATION_PROBLEM_JSON),
+                        jsonPath("$.detail").value("User with id=1 cannot add themselves as a friend"));
+    }
+
+    @Test
+    void removeFriend_existingUsers_returnsNoContent() throws Exception {
+        mockMvc.perform(delete("/users/1/friends/2"))
+                .andExpectAll(
+                        status().isNoContent(),
+                        content().string(""),
+                        result -> verify(userService).removeFriend(1L, 2L));
+    }
+
+    @Test
+    void removeFriend_unknownFriend_returnsNotFoundProblem() throws Exception {
+        doThrow(new NotFoundException("User with id=999 not found")).when(userService).removeFriend(1L, 999L);
+
+        mockMvc.perform(delete("/users/1/friends/999"))
+                .andExpectAll(
+                        status().isNotFound(),
+                        content().contentType(MediaType.APPLICATION_PROBLEM_JSON),
+                        jsonPath("$.detail").value("User with id=999 not found"));
+    }
+
+    @Test
+    void findFriends_existingUser_returnsFriends() throws Exception {
+        User friend = validUser();
+        friend.setId(2L);
+        when(userService.findFriends(1L)).thenReturn(List.of(friend));
+
+        mockMvc.perform(get("/users/1/friends"))
+                .andExpectAll(
+                        status().isOk(),
+                        jsonPath("$.length()").value(1),
+                        jsonPath("$[0].id").value(2));
+    }
+
+    @Test
+    void findCommonFriends_existingUsers_returnsCommonFriends() throws Exception {
+        User common = validUser();
+        common.setId(3L);
+        when(userService.findCommonFriends(1L, 2L)).thenReturn(List.of(common));
+
+        mockMvc.perform(get("/users/1/friends/common/2"))
+                .andExpectAll(
+                        status().isOk(),
+                        jsonPath("$.length()").value(1),
+                        jsonPath("$[0].id").value(3));
     }
 
     private String json(User user) throws Exception {

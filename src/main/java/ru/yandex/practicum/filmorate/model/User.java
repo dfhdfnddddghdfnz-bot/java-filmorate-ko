@@ -1,5 +1,6 @@
 package ru.yandex.practicum.filmorate.model;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -10,6 +11,8 @@ import lombok.Setter;
 import ru.yandex.practicum.filmorate.validation.OnUpdate;
 
 import java.time.LocalDate;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Getter
 @Setter
@@ -31,4 +34,7 @@ public class User {
     @NotNull(message = "must not be null")
     @PastOrPresent(message = "must not be in the future")
     private LocalDate birthday;
+
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private Set<Long> friends = ConcurrentHashMap.newKeySet();
 }

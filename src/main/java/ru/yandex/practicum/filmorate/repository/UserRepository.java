@@ -1,31 +1,26 @@
 package ru.yandex.practicum.filmorate.repository;
 
-import org.springframework.stereotype.Repository;
 import ru.yandex.practicum.filmorate.model.User;
 
+import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentSkipListMap;
-import java.util.concurrent.atomic.AtomicLong;
 
-@Repository
-public class UserRepository {
+public interface UserRepository {
 
-    private final Map<Long, User> users = new ConcurrentSkipListMap<>();
-    private final AtomicLong idSequence = new AtomicLong();
+    List<User> findAll();
 
-    public List<User> findAll() {
-        return List.copyOf(users.values());
-    }
+    Optional<User> findById(Long id);
 
-    public User create(User user) {
-        user.setId(idSequence.incrementAndGet());
-        users.put(user.getId(), user);
-        return user;
-    }
+    List<User> findAllById(Collection<Long> ids);
 
-    public Optional<User> update(User user) {
-        return Optional.ofNullable(users.computeIfPresent(user.getId(), (id, stored) -> user));
-    }
+    Boolean existsById(Long id);
+
+    User create(User user);
+
+    Optional<User> update(User user);
+
+    Boolean addFriend(Long userId, Long friendId);
+
+    Boolean removeFriend(Long userId, Long friendId);
 }
